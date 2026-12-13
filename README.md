@@ -38,6 +38,7 @@ The dataset and methodology used to create it are described in the paper [Large-
   - [Visualization files](#visualization-files)
 - [Results](#results)
   - [Solution file](#solution-file)
+  - [Solution file in the HDF format](#solution-file-in-the-hdf-format)
   - [Solution meta-data](#solution-meta-data)
 - [Instance Creation](#instance-creation)
   - [Sizing](#sizing)
@@ -501,6 +502,37 @@ The solution is stored in `🗎 config.yaml-solution.json` and contains the foll
 All locations in the solution file are node IDs from the road network. The node IDs are the same as in the `🖺 nodes.csv` file in the instance folder. All times are in seconds from the start of the day.
 
 A complete description of the solution format is given by the [JSON schema](JSON/solution.schema.json) in this repository.
+
+### Solution file in the HDF format
+The JSON solution of a large instance is hundreds of megabytes (about 300 MB for 270 000 requests). The same solution can be stored in an HDF5 file, `🗎 config.yaml-solution.h5`, which holds the same fields in tables and is tens of times smaller (about 7 MB for that solution) and faster to read. The format of a solution file is given by its extension: `.h5`, `.hdf5` and `.hdf` mean HDF, anything else JSON. All tools of this repository (the [solution checker](#solution-checker), the result loaders) read both.
+
+The layout (format version 1, stored in the `format_version` attribute of the file):
+
+- attributes of the file: `feasible` and, for a feasible solution, `cost`, `cost_minutes`, `total_passenger_delay`, `total_passenger_ride_time`, `total_driving_time`, `plan_count`, one `cost_component_<name>` per component of `cost_components`, and `problem` (present only for fleet sizing, as in the JSON format). Of an infeasible solution, only `feasible` is stored.
+- group `virtual_vehicle` (only when the solution uses a virtual vehicle) with the attributes `capacity`, `time_to_start` and `vehicle_count`.
+- table `plans`, one row per plan: `cost`, `vehicle_index` (-1 = the virtual vehicle), `departure_time`, `arrival_time`, `action_count` and one `cost_component_<name>` column per cost component of the plans.
+- table `actions`, one row per action, the actions of all plans one after another in the order of the plans: the rows of a plan are the `action_count` rows following the rows of the previous plans. Columns: `arrival_time`, `departure_time` and the fields of the action: `id`, `request_index` (-1 for an action without a request), `type` (an HDF5 enumeration with the names `pickup`, `drop_off`, `depot`), `position` (node index), `min_time`, `max_time`, `service_duration`.
+- table `vehicles`: `index`, `capacity`, `initial_location` (node index, -1 = none). It holds the vehicles the plans refer to by `vehicle_index`; for fleet sizing, it is the `vehicles` list of the JSON format.
+- table `dropped_requests`: `index`, `min_travel_time` and the fields of the pickup and the drop-off action as `pickup_<field>` and `drop_off_<field>` (`id`, `position`, `min_time`, `max_time`, `service_duration`).
+
+The tables are one-dimensional datasets of a compound type, compressed by the shuffle and deflate (gzip) filters built into HDF5, so any HDF5 tool reads them (`h5dump`, `h5ls`, HDFView, h5py). Positions are stored as node indices; a solution with other positions (coordinates) can only be stored as JSON.
+
+A list of plans (e.g. the `pooling_plans` file of the rolling-horizon VGA chaining solver, a JSON array of plans) has the HDF form with the same `plans`, `actions` and `vehicles` tables and the `virtual_vehicle` group.
+
+In Python, the module `darpinstances.solution_hdf` works with the format:
+
+- `load_solution_data(path)` loads a solution of either format as the dictionary of the JSON format,
+- `load_solution_tables(path)` returns the attributes and the `plans` and `actions` tables of an HDF solution as data frames, which is the fast way to analyze a large solution,
+- `save_solution_hdf(solution, path)` writes the dictionary to an HDF file.
+
+The script [`convert_solution_format.py`](python/scripts/convert_solution_format.py) converts solutions and plan lists between the formats, a single file or a whole directory tree, and verifies every converted file against its source:
+
+```bash
+# shrink all results below a directory
+python python/scripts/convert_solution_format.py <results dir> --to hdf --remove-source
+# get the JSON of one solution to read it in a text editor
+python python/scripts/convert_solution_format.py config.yaml-solution.h5 --to json
+```
 
 ### Solution meta-data
 There are two files with meta-data for the solution, `🖺 config.yaml` and `🖺 config.yaml-performance.json`

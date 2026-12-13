@@ -7,6 +7,7 @@ import pandas as pd
 from pandera.typing import Series
 
 from darpinstances.inout import load_json
+from darpinstances.solution_hdf import is_hdf_path, load_solution_data
 from darpinstances.instance import DARPInstance, Request, Vehicle
 from darpinstances.instance_objects import ActionType, Action
 from darpinstances.utils import TimeLoader
@@ -93,7 +94,8 @@ class SolutionLoader:
 
         logging.info(f"Loading solution from {filepath}")
 
-        if filepath.suffix == '.json':
+        # JSON, or the same data in the HDF format
+        if filepath.suffix == '.json' or is_hdf_path(filepath):
             return self.load_json_solution(
                 filepath,
                 instance.darp_instance_config.virtual_vehicles,
@@ -126,7 +128,8 @@ class SolutionLoader:
         fleet_sizing: bool = False,
         fleet_sizing_capacity: Optional[int] = None,
     ):
-        json_data = load_json(filepath)
+        """Loads a solution of the JSON format, stored in a JSON or in an HDF file (given by the file extension)."""
+        json_data = load_solution_data(filepath)
 
         # handle infesible solutions
         if "feasible" in json_data and json_data["feasible"] == False:

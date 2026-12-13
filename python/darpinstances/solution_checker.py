@@ -770,7 +770,7 @@ class SolutionChecker:
 
         for root_path in root_paths:
             for file in root_path.rglob("*"):
-                if file.name == "config.yaml-solution.json" or file.name == "fsd_chains.csv":
+                if file.name in ("config.yaml-solution.json", "config.yaml-solution.h5", "fsd_chains.csv"):
                     dirs.append((file.parent, file))
 
         dir_df = pd.DataFrame(dirs, columns=["root", "solution path"])
@@ -922,7 +922,7 @@ def build_verdict(
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description='Script for checking DARP solutions')
-    parser.add_argument('solution', type=Path, help='Path to solution file (JSON)')
+    parser.add_argument('solution', type=Path, help='Path to solution file (JSON or HDF, by the file extension)')
     parser.add_argument('-i', '--instance', type=str, help='Path to instance config file (YAML)', required=False)
     parser.add_argument(
         '--fleet-sizing',

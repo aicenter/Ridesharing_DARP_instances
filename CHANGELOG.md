@@ -4,6 +4,7 @@
 
 ### Code
 
+- added: HDF format of the solution file (`*-solution.h5`): the fields of the JSON solution in compressed tables, tens of times smaller for large solutions. The format is chosen by the file extension; the solution checker and the result loaders read both formats. New module `darpinstances.solution_hdf` (`load_solution_data`, `load_solution_tables`, `save_solution_hdf`, the same for plan lists) and the script `python/scripts/convert_solution_format.py` converting solutions and plan lists between the formats
 - added: the SQL installation is available from Python as `darpinstances.sql_install.install_sql`; `python/scripts/install_sql.py` is its command line interface
 - fixed: the instance loader accepts a quoted `vehicles.start_time` (a string instead of a YAML timestamp)
 - fixed: the map loading works with pandas 3 (`delim_whitespace` was removed)

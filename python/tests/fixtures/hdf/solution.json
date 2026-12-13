@@ -1,0 +1,144 @@
+{
+    "feasible": true,
+    "cost": 401.0,
+    "cost_components": {
+        "travel_time": 401.0,
+        "passenger_delay": 0.0,
+        "vehicle_capital": 0.0,
+        "plan_duration": 0.0
+    },
+    "cost_minutes": 7,
+    "total_passenger_delay": 105,
+    "total_passenger_ride_time": 349,
+    "total_driving_time": 401,
+    "plan_count": 2,
+    "plans": [
+        {
+            "cost": 88.0,
+            "cost_components": {
+                "travel_time": 88.0,
+                "passenger_delay": 0.0,
+                "vehicle_capital": 0.0,
+                "plan_duration": 0.0
+            },
+            "vehicle": {
+                "index": 0,
+                "capacity": 4,
+                "initial_location": 4
+            },
+            "departure_time": 0,
+            "arrival_time": 88,
+            "actions": [
+                {
+                    "arrival_time": 0,
+                    "departure_time": 0,
+                    "action": {
+                        "id": 0,
+                        "request_index": 0,
+                        "type": "pickup",
+                        "position": {
+                            "index": 4
+                        },
+                        "min_time": 0,
+                        "max_time": 300,
+                        "service_duration": 0
+                    }
+                },
+                {
+                    "arrival_time": 47,
+                    "departure_time": 47,
+                    "action": {
+                        "id": 2,
+                        "request_index": 1,
+                        "type": "pickup",
+                        "position": {
+                            "index": 31
+                        },
+                        "min_time": 5,
+                        "max_time": 305,
+                        "service_duration": 0
+                    }
+                },
+                {
+                    "arrival_time": 88,
+                    "departure_time": 88,
+                    "action": {
+                        "id": 3,
+                        "request_index": 1,
+                        "type": "drop_off",
+                        "position": {
+                            "index": 8
+                        },
+                        "min_time": 46,
+                        "max_time": 346,
+                        "service_duration": 0
+                    }
+                },
+                {
+                    "arrival_time": 88,
+                    "departure_time": 88,
+                    "action": {
+                        "id": 1,
+                        "request_index": 0,
+                        "type": "drop_off",
+                        "position": {
+                            "index": 8
+                        },
+                        "min_time": 88,
+                        "max_time": 388,
+                        "service_duration": 0
+                    }
+                }
+            ]
+        },
+        {
+            "cost": 313.0,
+            "cost_components": {
+                "travel_time": 313.0,
+                "passenger_delay": 0.0,
+                "vehicle_capital": 0.0,
+                "plan_duration": 0.0
+            },
+            "vehicle": {
+                "index": 1,
+                "capacity": 4,
+                "initial_location": 6
+            },
+            "departure_time": 0,
+            "arrival_time": 313,
+            "actions": [
+                {
+                    "arrival_time": 93,
+                    "departure_time": 93,
+                    "action": {
+                        "id": 4,
+                        "request_index": 2,
+                        "type": "pickup",
+                        "position": {
+                            "index": 32
+                        },
+                        "min_time": 30,
+                        "max_time": 330,
+                        "service_duration": 0
+                    }
+                },
+                {
+                    "arrival_time": 313,
+                    "departure_time": 313,
+                    "action": {
+                        "id": 5,
+                        "request_index": 2,
+                        "type": "drop_off",
+                        "position": {
+                            "index": 26
+                        },
+                        "min_time": 250,
+                        "max_time": 550,
+                        "service_duration": 0
+                    }
+                }
+            ]
+        }
+    ],
+    "dropped_requests": []
+}

@@ -10,6 +10,7 @@ from typing import List, Tuple, Dict, Optional, Union
 import darpinstances.experiments
 import darpinstances.inout
 import darpinstances.instance
+import darpinstances.solution_hdf
 import pandas as pd
 
 ser_pattern = re.compile(r".+-\d+$")
@@ -30,7 +31,8 @@ def load_connection_stats(filepath: str) -> int:
 def load_results_from_folder(folder_path: str, skip_used_connections: bool = False) \
         -> Tuple[Union[dict, List[dict]], Union[dict, List[dict]]]:
     """
-    Loads solution and performance files from folder as JSON objects.
+    Loads solution and performance files from folder as JSON objects (a solution in the HDF format is loaded as the
+    same object).
     Also, the chaining connections stats are loaded here.
     :param folder_path: input path
     :return: Two lists, the first one containing solutions, and the second one containing performances
@@ -42,8 +44,8 @@ def load_results_from_folder(folder_path: str, skip_used_connections: bool = Fal
     for file in os.listdir(directory):
         filename = os.fsdecode(file)
         filepath = os.path.join(folder_path, filename)
-        if "solution.json" in filename:
-            solutions.append(darpinstances.inout.load_json(filepath))
+        if "solution.json" in filename or "solution.h5" in filename:
+            solutions.append(darpinstances.solution_hdf.load_solution_data(filepath))
         elif "performance.json" in filename:
             performances.append(darpinstances.inout.load_json(filepath))
         elif not skip_used_connections and filename == "chaining_solution.sol":
