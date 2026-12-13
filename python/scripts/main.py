@@ -10,6 +10,7 @@ import roadgraphtool.db
 from roadgraphtool.distance_matrix_generator import resolve_dm_filepath, resolve_export_dir
 import roadgraphtool.pipeline
 from darpinstances.instance_generation.demand import generate_demand
+from darpinstances.instance_generation.demand_area import generate_demand_area
 from darpinstances.instance_generation.map import get_exported_map_nodes
 from darpinstances.instance_generation.short_trips_pruning import prune_short_trips
 from darpinstances.instance_generation.speed_calibration import calibrate_speed_factor
@@ -603,6 +604,17 @@ config = parse_config_file(config_path)
 set_logging(config)
 
 roadgraphtool.db.init_db(config)
+
+# The area has to exist before the RGT pipeline, which imports and processes its road network
+demand_area_generation = getattr(config, "demand_area_generation", None)
+if demand_area_generation is not None and getattr(demand_area_generation, "activated", False):
+    logging.info("Running demand area generation (demand_area_generation)")
+    try:
+        # all following steps work with the generated area
+        config.area_id = generate_demand_area(config, demand_area_generation)
+    except ValueError as error:
+        logging.error(error)
+        sys.exit(1)
 
 # Run the RGT pipeline
 roadgraphtool.pipeline.main(config)

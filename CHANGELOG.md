@@ -4,6 +4,8 @@
 
 ### Code
 
+- added: demand area generation step (`demand_area_generation` config section): the area is created from the demand as the buffered convex hull of the zones with demand (SQL function `get_area_for_demand`) and inserted into `areas` before the Road Graph Tool pipeline, so the road network also covers the roads around the demand
+- fixed: SQL function `get_area_for_demand`: the zone type filter was ignored when a center point was given; the origin and destination counts of a zone were merged instead of summed when they were equal; more than one dataset failed; no zone with enough requests is an error instead of a NULL area
 - added: speed calibration step (`speed_calibration` config section, SQL functions `compute_speed_factor` and `select_zone_representative_nodes`): one speed factor per area, computed in the database as the ratio of the network travel times between the zones of the recorded trips to their recorded durations; the result is the value for the Road Graph Tool `dm_generator.speed_factor`
 - added: the online mode of an instance (`online_mode` config section: `on`, `batch_period`, `allow_delay_promised_pickup`): the requests are known from their time on and planned in batches; a pickup time promised in a batch is never delayed unless allowed; solvers must support the online mode explicitly (`DARPInstanceConfiguration.online_mode`, parsed and validated by `load_online_mode`)
 - added: the minimum plan revenue (`min_plan_revenue` with the revenue per served request `request_revenue` in the instance config): every non-empty plan must earn at least the minimum; solvers must support it explicitly, and the solution checker reports a violation as `MIN_PLAN_REVENUE`

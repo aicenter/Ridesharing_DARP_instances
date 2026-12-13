@@ -113,6 +113,28 @@ The function returns one row: `speed_factor`, the numbers of trips (`trips_total
 
 It raises an exception if the area has no edges, if some edges have no speed, or if no trip can be used.
 
+## get_area_for_demand
+
+Returns an area that covers the selected demand: the convex hull of the zones with demand, enlarged by a buffer, as a multipolygon in WGS 84. It is used by the `demand_area_generation` pipeline step, see the section "Demand area generation" of the [main README](../README.md).
+
+```sql
+SELECT get_area_for_demand(
+    srid_plain => 26916,
+    dataset_ids => ARRAY[1]::smallint[],
+    zone_types => ARRAY[1, 3]::smallint[],
+    buffer_meters => 2000::smallint,
+    min_requests_in_zone => 20::smallint,
+    datetime_min => '2022-04-01 00:00:00',
+    datetime_max => '2022-04-30 23:59:59'
+);
+```
+
+Only the first three parameters are required. A zone is used if it has one of the `zone_types` and at least `min_requests_in_zone` (default 1) request origins and destinations of the selected demand (`dataset_ids`, `origin_time` between `datetime_min` and `datetime_max`, both inclusive). The hull and the buffer (`buffer_meters`, default 1000) are computed in the projected coordinate system `srid_plain`. With the optional `center_point` (a point in `srid_plain`), only the zones up to `max_distance_from_center_point_meters` (default 10000) from the point are used.
+
+It raises an exception if no zone has enough requests.
+
+The procedure `generate_area_for_demand` has the same parameters preceded by `area_name` and inserts the area into the `areas` table with a generated id.
+
 ## select_zone_representative_nodes
 
 Returns the representative road network node of each zone in the temporary table `zones_in_area` (`zone_id`, `zone_type`, `node_id`, `in_circle`). It is used by `compute_speed_factor`. To inspect the representatives on their own, create the temporary tables first, in one transaction:
