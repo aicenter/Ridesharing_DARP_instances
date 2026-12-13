@@ -942,7 +942,10 @@ def load_instance(
                 if 'operation_start' in instance_config['vehicles']:
                     instance_time = _load_datetime(instance_config['vehicles']['operation_start'])
                 elif 'start_time' in instance_config['vehicles']:
+                    # a YAML timestamp is loaded as a datetime, a quoted one as a string
                     instance_time = instance_config['vehicles']['start_time']
+                    if isinstance(instance_time, str):
+                        instance_time = _load_datetime(instance_time)
             if instance_time is None:
                 time_loader = TimeLoader()
             else:

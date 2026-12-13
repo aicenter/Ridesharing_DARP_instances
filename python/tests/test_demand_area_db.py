@@ -15,8 +15,6 @@ The fixture is defined in metres of the projected SRID. All zones are squares of
     zone 1 (0, 0): 3 origins + 3 destinations                     zone 2 (900, 0): 2 origins + 2 destinations
 """
 import os
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -121,11 +119,11 @@ def db():
     from roadgraphtool.config import parse_config_file
     from roadgraphtool.db import db as rgt_db, init_db
 
-    config_path = Path(os.environ[CONFIG_ENV]).resolve()
-    install_script = Path(__file__).resolve().parents[1] / "scripts" / "install_sql.py"
-    subprocess.run([sys.executable, str(install_script), str(config_path)], check=True)
+    from darpinstances.sql_install import install_sql
 
-    init_db(parse_config_file(config_path))
+    config = parse_config_file(Path(os.environ[CONFIG_ENV]).resolve())
+    init_db(config)
+    install_sql(config=config, db=rgt_db)
     rgt_db.execute_statements(_CLEANUP_STATEMENTS)
     rgt_db.execute_statements(_fixture_statements())
     yield rgt_db

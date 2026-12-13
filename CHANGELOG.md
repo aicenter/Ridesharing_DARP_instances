@@ -4,6 +4,9 @@
 
 ### Code
 
+- added: the SQL installation is available from Python as `darpinstances.sql_install.install_sql`; `python/scripts/install_sql.py` is its command line interface
+- fixed: the instance loader accepts a quoted `vehicles.start_time` (a string instead of a YAML timestamp)
+- fixed: the map loading works with pandas 3 (`delim_whitespace` was removed)
 - changed: the request location sampling (`generate_demand_positions`) computes the candidate nodes once per zone (procedures `create_zone_sampling_nodes` and `add_neighborhood_zone_sampling_nodes`, replacing the function `sample_demand_positions_with_neighborhood`) and picks a random one per request, instead of intersecting the zone with the road edges for every request; the temporary table `selected_demand_in_area` holds ids only. Millions of requests are sampled in minutes, without gigabytes of temporary data; the sampling distribution is unchanged
 - added: demand area generation step (`demand_area_generation` config section): the area is created from the demand as the buffered convex hull of the zones with demand (SQL function `get_area_for_demand`) and inserted into `areas` before the Road Graph Tool pipeline, so the road network also covers the roads around the demand
 - fixed: SQL function `get_area_for_demand`: the zone type filter was ignored when a center point was given; the origin and destination counts of a zone were merged instead of summed when they were equal; more than one dataset failed; no zone with enough requests is an error instead of a NULL area

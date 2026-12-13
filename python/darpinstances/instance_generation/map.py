@@ -128,7 +128,7 @@ def get_map(config: Dict) -> Tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
     # map already generated -> load
     if path.exists(nodes_file_path):
         logging.info("Loading nodes from %s", path.abspath(nodes_file_path))
-        nodes = pd.read_csv(nodes_file_path, index_col=None, delim_whitespace=True)
+        nodes = pd.read_csv(nodes_file_path, index_col=None, sep=r"\s+")
         nodes = gpd.GeoDataFrame(
             nodes,
             geometry=gpd.points_from_xy(nodes.x, nodes.y),
@@ -136,7 +136,7 @@ def get_map(config: Dict) -> Tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
         )
         edges_file_path = path.join(map_dir, 'edges.csv')
         logging.info("Loading edges from %s", path.abspath(edges_file_path))
-        edges = pd.read_csv(edges_file_path, index_col=None, delim_whitespace=True)
+        edges = pd.read_csv(edges_file_path, index_col=None, sep=r"\s+")
 
     # download and process map
     else:
@@ -178,7 +178,7 @@ def get_exported_map_nodes(config: Dict) -> gpd.GeoDataFrame:
         )
 
     logging.info("Loading exported map nodes from %s", path.abspath(nodes_file_path))
-    nodes = pd.read_csv(nodes_file_path, index_col=None, delim_whitespace=True)
+    nodes = pd.read_csv(nodes_file_path, index_col=None, sep=r"\s+")
     nodes = gpd.GeoDataFrame(
         nodes,
         geometry=gpd.points_from_xy(nodes.x, nodes.y),
