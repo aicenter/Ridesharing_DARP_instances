@@ -129,9 +129,7 @@ BEGIN
     RAISE NOTICE '% of % zones have a representative node, % of them outside the circle around the zone centroid.',
         v_representative_count, v_zone_count, v_outside_circle_count;
 
-    -- the selected trips with both zones in the area, by their use. The trips are joined to the zones directly:
-    -- create_selected_demand_in_area copies both zone geometries to each trip, which takes too much space for the
-    -- number of trips used here.
+    -- the selected trips with both zones in the area, by their use
     DROP TABLE IF EXISTS speed_factor_trips;
     CREATE TEMPORARY TABLE speed_factor_trips ON COMMIT DROP AS
     SELECT

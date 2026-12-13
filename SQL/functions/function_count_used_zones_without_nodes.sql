@@ -1,3 +1,9 @@
+------------------------------------------------------------------------------------------------------------------------
+-- Returns the number of zones used by selected_demand_in_area that have no sampling nodes (no row in
+-- zone_sampling_nodes). Raises an exception if they are more than 10 % of the zones in the area.
+--
+-- Required temporary tables: selected_demand_in_area, zone_sampling_nodes, zones_in_area
+------------------------------------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION count_used_zones_without_nodes()
 RETURNS integer
 LANGUAGE plpgsql
@@ -12,25 +18,16 @@ DECLARE
 BEGIN
     RAISE NOTICE 'Counting used zones without nodes';
 
-    SELECT array_agg(zone_id ORDER BY zone_id)
+    SELECT array_agg(used_zones.zone_id ORDER BY used_zones.zone_id)
     INTO missing_node_zones
     FROM (
-        SELECT DISTINCT origin_zone_id AS zone_id
-        FROM selected_demand_in_area
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM demand_sampling_edges
-            WHERE st_intersects(selected_demand_in_area.origin_zone_geom, demand_sampling_edges.geom)
-        )
+        SELECT origin_zone_id AS zone_id FROM selected_demand_in_area
         UNION
-        SELECT DISTINCT destination_zone_id AS zone_id
-        FROM selected_demand_in_area
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM demand_sampling_edges
-            WHERE st_intersects(selected_demand_in_area.destination_zone_geom, demand_sampling_edges.geom)
-        )
-    ) AS zones_without_nodes;
+        SELECT destination_zone_id AS zone_id FROM selected_demand_in_area
+    ) AS used_zones
+    WHERE NOT EXISTS (
+        SELECT 1 FROM zone_sampling_nodes WHERE zone_sampling_nodes.zone_id = used_zones.zone_id
+    );
 
     missing_count := coalesce(cardinality(missing_node_zones), 0);
 

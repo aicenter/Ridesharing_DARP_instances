@@ -39,7 +39,9 @@ CALL generate_demand_positions(
 );
 ```
 
-Validation failures raise exceptions, so the current transaction is aborted and rolled back. Requests whose origin or destination zone is outside the selected area are ignored; neighborhood-zone fallback is checked only against the remaining in-area requests.
+The nodes are computed once per zone, not per request: a position in a zone is sampled uniformly from the road edges that intersect the zone (motorways and trunk roads excluded) and is the start node of the sampled edge. A zone that no edge intersects uses the edges of its neighborhood, i.e., of all zones that intersect both the zone and the area. Each request then gets a random node of its origin zone and one of its destination zone.
+
+Validation failures raise exceptions, so the current transaction is aborted and rolled back. Requests whose origin or destination zone is outside the selected area are ignored. The procedure fails if more than 10 % of the zones in the area are used zones without edges, or if more than 5 % of the in-area requests have a zone without edges even in its neighborhood; below that limit, such requests are left without positions.
 
 ## generate_trip_times
 
