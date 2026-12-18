@@ -1,0 +1,33 @@
+{
+    "$schema": "https://json-schema.org/draft/2019-09/schema",
+    "$id": "https://github.com/aicenter/Ridesharing_DARP_instances/blob/main/JSON/service_action.schema.json",
+    "$ref": "action.schema.json",
+    "type": "object",
+    "title": "Service action: the pickup or the drop-off of a request",
+    "description": "An action (action.schema.json) that serves a request: the vehicle picks the passenger up or drops them off within the time window of the action.",
+    "required": [
+        "request_index"
+    ],
+    "properties": {
+        "type": {
+            "title": "Service action type",
+            "enum": ["pickup", "drop_off"]
+        },
+        "request_index": {
+            "type": "integer",
+            "title": "Index of the request served by the action"
+        },
+        "min_time": {
+            "type": "integer",
+            "title": "Earliest start of the service (seconds from the start of the day)"
+        },
+        "max_time": {
+            "type": "integer",
+            "title": "Latest start of the service (seconds from the start of the day)"
+        },
+        "service_duration": {
+            "type": "integer",
+            "title": "Duration of the service: the time the passenger needs to board or alight (seconds)"
+        }
+    }
+}

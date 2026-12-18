@@ -9,7 +9,7 @@ from pandera.typing import Series
 from darpinstances.inout import load_json
 from darpinstances.solution_hdf import is_hdf_path, load_solution_data
 from darpinstances.instance import DARPInstance, Request, Vehicle
-from darpinstances.instance_objects import ActionType, Action
+from darpinstances.instance_objects import ACTION_TYPE_NAMES, ActionType, Action
 from darpinstances.utils import TimeLoader
 from darpinstances.vehicle_plan import VehiclePlan, ActionData
 
@@ -301,6 +301,11 @@ class SolutionLoader:
             # Load action from dictionary
             action_from_solution = self._load_action_from_dict(action_data["action"], request_map)
 
+            # actions without a request (wait, reroute, depot) are defined by the solution only
+            if not action_from_solution.is_service:
+                actions_data_list.append(ActionData(action_from_solution, arrival_time, departure_time))
+                continue
+
             # get the action definition from instance data
             request = action_from_solution.request
             if action_from_solution.action_type == ActionType.PICKUP:
@@ -338,12 +343,25 @@ class SolutionLoader:
         Returns:
             Action object created from the dictionary
         """
+        # Determine action type
+        if action_dict["type"] not in ACTION_TYPE_NAMES:
+            raise ValueError("Unknown action type: {}".format(action_dict["type"]))
+        action_type = ACTION_TYPE_NAMES[action_dict["type"]]
+
+        # actions without a request: only the id, the type and the position
+        if action_type not in (ActionType.PICKUP, ActionType.DROP_OFF):
+            return Action(
+                action_id=action_dict["id"],
+                node=action_dict["position"]["index"],
+                min_time=None,
+                max_time=None,
+                action_type=action_type,
+                request=None,
+            )
+
         # Get the request
         request = request_map[action_dict["request_index"]]
-        
-        # Determine action type
-        action_type = ActionType.PICKUP if action_dict["type"] == "pickup" else ActionType.DROP_OFF
-        
+
         # Get the node (position)
         node = request.pickup_action.node if action_type == ActionType.PICKUP else request.drop_off_action.node
         

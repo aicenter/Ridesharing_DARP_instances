@@ -29,6 +29,41 @@
             "title": "Optional per-component breakdown of cost (weighted contributions summing to cost)",
             "$ref": "cost_components.schema.json"
         },
+        "feasible": {
+            "type": "boolean",
+            "default": true,
+            "title": "Whether the solver found a solution. The output of a solver that found none has only this field and is not covered by this schema"
+        },
+        "plan_count": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Number of plans (optional summary field)"
+        },
+        "total_driving_time": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Time the vehicles drive: the sum of the times between the departure from an action and the arrival at the next one, over all plans (seconds; optional summary field)"
+        },
+        "total_service_time": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Sum of the service durations of the pickups and drop-offs of all plans (seconds; optional summary field)"
+        },
+        "total_waiting_time": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Time the vehicles spend at the nodes of their actions without serving: the time between the arrival and the departure of the actions minus the service durations, over all plans (seconds; optional summary field)"
+        },
+        "total_passenger_delay": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Sum of the delays of the drop-offs against their earliest time (seconds; optional summary field)"
+        },
+        "total_passenger_ride_time": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Sum of the ride times of the requests, from the pickup departure to the drop-off (seconds; optional summary field)"
+        },
         "vehicles": {
             "type": "array",
             "default": [],
@@ -71,7 +106,7 @@
                         "title": "Pickup leg for this dropped request",
                         "allOf": [
                             {
-                                "$ref": "action.schema.json"
+                                "$ref": "service_action.schema.json"
                             }
                         ]
                     },
@@ -79,7 +114,7 @@
                         "title": "Drop-off leg for this dropped request",
                         "allOf": [
                             {
-                                "$ref": "action.schema.json"
+                                "$ref": "service_action.schema.json"
                             }
                         ]
                     },
@@ -94,6 +129,7 @@
     "allOf": [
         {
             "if": {
+                "required": ["problem"],
                 "properties": {
                     "problem": {
                         "const": "fleet-sizing"
@@ -108,13 +144,16 @@
         },
         {
             "if": {
+                "required": ["plans"],
                 "properties": {
                     "plans": {
                         "contains": {
                             "type": "object",
+                            "required": ["vehicle"],
                             "properties": {
                                 "vehicle": {
                                     "type": "object",
+                                    "required": ["type"],
                                     "properties": {
                                         "type": {
                                             "const": "virtual"

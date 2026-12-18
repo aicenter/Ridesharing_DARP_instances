@@ -104,6 +104,23 @@ class Coordinate(ABC):
 class ActionType(Enum):
     PICKUP = auto()
     DROP_OFF = auto()
+    # actions without a request: the vehicle stands at a node (WAIT), passes the node where it leaves its
+    # previous route (REROUTE), or is at its depot (DEPOT)
+    WAIT = auto()
+    REROUTE = auto()
+    DEPOT = auto()
+
+
+SERVICE_ACTION_TYPES = frozenset({ActionType.PICKUP, ActionType.DROP_OFF})
+
+# names of the action types in the solution format
+ACTION_TYPE_NAMES = {
+    "pickup": ActionType.PICKUP,
+    "drop_off": ActionType.DROP_OFF,
+    "wait": ActionType.WAIT,
+    "reroute": ActionType.REROUTE,
+    "depot": ActionType.DEPOT,
+}
 
 
 class Action:
@@ -114,7 +131,7 @@ class Action:
         min_time: datetime,
         max_time: datetime,
         action_type: ActionType,
-        request: 'Request',
+        request: Optional['Request'],
         service_time: int = 0
     ):
         self.id = action_id
@@ -122,8 +139,14 @@ class Action:
         self.min_time = min_time
         self.max_time = max_time
         self.action_type = action_type
-        self.request: Request = request
+        # None for the actions without a request (wait, reroute, depot)
+        self.request: Optional[Request] = request
         self.service_time = service_time
+
+    @property
+    def is_service(self) -> bool:
+        """Whether the action serves a request (pickup, drop-off)."""
+        return self.action_type in SERVICE_ACTION_TYPES
 
     def __str__(self):
         return ('{} {} [{}, {}], {};'.format(self.id, self.action_type, self.min_time, self.max_time, self.node))

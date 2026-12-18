@@ -204,12 +204,45 @@ def test_plans_with_different_cost_components_are_refused(tmp_path):
         save_solution_hdf(solution, tmp_path / "solution.h5")
 
 
+def solution_with_movement_actions() -> dict:
+    """The basic solution with a reroute and a wait in front of its actions and the totals of the format version 2.
+    The times are not a correct schedule; only the storage is tested."""
+    solution = basic_solution()
+    solution["total_waiting_time"] = 70
+    solution["total_service_time"] = 0
+    solution["plans"][0]["actions"][:0] = [
+        {"arrival_time": 950, "departure_time": 950, "action": {"id": 4, "type": "reroute", "position": {"index": 3}}},
+        {"arrival_time": 950, "departure_time": 980, "action": {"id": 5, "type": "wait", "position": {"index": 3}}},
+    ]
+    return solution
+
+
+def test_save_and_load_keeps_actions_without_request(tmp_path):
+    solution = solution_with_movement_actions()
+    path = tmp_path / "solution.h5"
+    save_solution_hdf(solution, path)
+    assert load_solution_hdf(path) == solution
+
+    _, _, actions = load_solution_tables(path)
+    assert actions["type"].astype(str).tolist()[:3] == ["reroute", "wait", "pickup"]
+    assert actions["request_index"].tolist()[:3] == [-1, -1, 0]
+
+
+def test_format_version_1_is_still_read(tmp_path):
+    import h5py
+    path = tmp_path / "solution.h5"
+    save_solution_hdf(basic_solution(), path)
+    with h5py.File(path, "r+") as file:
+        file.attrs["format_version"] = 1
+    assert load_solution_hdf(path) == basic_solution()
+
+
 def test_unknown_format_version_is_refused(tmp_path):
     import h5py
     path = tmp_path / "solution.h5"
     save_solution_hdf(basic_solution(), path)
     with h5py.File(path, "r+") as file:
-        file.attrs["format_version"] = 2
+        file.attrs["format_version"] = 3
 
     with pytest.raises(ValueError, match="format version"):
         load_solution_hdf(path)

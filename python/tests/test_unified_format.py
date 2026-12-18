@@ -291,6 +291,36 @@ def test_continuous_drive_limit(instance_dir):
     assert failures[Failure.DRIVER_PAUSE] >= 1
 
 
+def pause_at_node_1(with_wait: bool) -> dict:
+    """The valid schedule with the vehicle idle at node 1 after D1: 20 s at the drop-off and, with_wait, 20 more
+    seconds in a wait action at the same node."""
+    solution = valid_solution()
+    actions = solution["plans"][0]["actions"]
+    actions[2]["departure_time"] = 1180
+    leave = 1180
+    if with_wait:
+        leave = 1200
+        actions.insert(3, {
+            "arrival_time": 1180, "departure_time": leave,
+            "action": {"id": 4, "type": "wait", "position": {"index": 1}},
+        })
+    actions[-1]["arrival_time"] = leave + 200
+    actions[-1]["departure_time"] = leave + 210
+    solution["plans"][0]["arrival_time"] = leave + 210
+    return solution
+
+
+def test_wait_action_extends_the_pause_of_its_stop(instance_dir):
+    # with a 40 s minimum pause, neither the 30 s at P1 nor the 20 s at D1 reset the continuous drive, which
+    # reaches 420 s at D0; the wait action at the node of D1 makes its stop 40 s long
+    patch_vehicle(instance_dir, "min_pause", 40)
+    patch_vehicle(instance_dir, "max_drive_time_without_pause", 300)
+    _, failures = check(instance_dir, pause_at_node_1(with_wait=False))
+    assert failures[Failure.DRIVER_PAUSE] >= 1
+    _, failures = check(instance_dir, pause_at_node_1(with_wait=True))
+    assert failures[Failure.DRIVER_PAUSE] == 0
+
+
 def test_total_drive_limit(instance_dir):
     # total drive is 420 s
     patch_vehicle(instance_dir, "max_drive_time", 400)

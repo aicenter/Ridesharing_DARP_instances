@@ -162,7 +162,8 @@ def get_processed_results(
                     current_occupancy += 1
                     req_count += 1
                     pickup_times[action['action']['request_index']] = action['departure_time']
-                else:
+                # the actions without a request (wait, reroute, depot) change neither the occupancy nor the trips
+                elif action['action']['type'] == 'drop_off':
                     trip_duration = action['arrival_time'] - pickup_times[action['action']['request_index']]
                     # min_time = instance.request_map[action['action']['request_id']].min_time
                     trip_durations.append(trip_duration)
@@ -291,6 +292,7 @@ def compute_plan_statistics(solution: dict) -> Tuple[pd.DataFrame, pd.DataFrame]
     for plan in solution["plans"]:
         if len(plan["actions"]) > 0:
             action_count = len(plan["actions"])
+            request_count = 0
             waiting_time = 0
             tts_cost = 0
             avg_occupancy = 0
@@ -310,13 +312,15 @@ def compute_plan_statistics(solution: dict) -> Tuple[pd.DataFrame, pd.DataFrame]
                 avg_occupancy_sum += driving_duration * current_occupancy
                 if action['action']['type'] == 'pickup':
                     current_occupancy += 1
-                else:
+                    request_count += 1
+                # the actions without a request (wait, reroute, depot) do not change the occupancy
+                elif action['action']['type'] == 'drop_off':
                     current_occupancy -= 1
                 prev_departure = action['departure_time']
 
             if plan['cost'] > 0:
                 avg_occupancy = avg_occupancy_sum / plan['cost']
-                cost_per_request = plan['cost'] / (action_count / 2)
+                cost_per_request = plan['cost'] / request_count
 
             duration = plan['arrival_time'] - plan['departure_time']
 
@@ -369,7 +373,7 @@ def get_delays_from_solution(solution: dict, instance: pd.DataFrame) -> List[int
 
                 if action['action']['type'] == 'pickup':
                     pickup_times[action['action']['request_index']] = action['departure_time']
-                else:
+                elif action['action']['type'] == 'drop_off':
                     trip_duration = action['arrival_time'] - pickup_times[action['action']['request_index']]
                     # min_time = instance.request_map[action['action']['request_id']].min_time
                     min_time = instance.iloc[action['action']['request_index']]['min_travel_time']

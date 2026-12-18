@@ -12,12 +12,12 @@
             "title": "Fleet-sizing vehicles",
             "type": "array",
             "items": {
-                "$ref": "https://github.com/aicenter/Ridesharing_DARP_instances/blob/main/JSON/vehicle.schema.json"
+                "$ref": "vehicle.schema.json"
             }
         },
         "virtual_vehicle": {
             "title": "Virtual vehicle",
-            "$ref": "https://github.com/aicenter/Ridesharing_DARP_instances/blob/main/JSON/virtual_vehicle.schema.json"
+            "$ref": "virtual_vehicle.schema.json"
         },
         "vehicle_data_list": {
             "type": "array",
@@ -27,16 +27,20 @@
         }
     },
     "if": {
+        "required": ["vehicle_data_list"],
         "properties": {
             "vehicle_data_list": {
                 "contains": {
                     "type": "object",
+                    "required": ["current_plan"],
                     "properties": {
                         "current_plan": {
                             "type": "object",
+                            "required": ["vehicle"],
                             "properties": {
                                 "vehicle": {
                                     "type": "object",
+                                    "required": ["type"],
                                     "properties": {
                                         "type": {
                                             "const": "virtual"

@@ -68,6 +68,9 @@ class PlanCost:
     total: float = 0.0
     raw: Dict[str, float] = field(default_factory=dict)  # component key -> measured quantity
     weighted: Dict[str, float] = field(default_factory=dict)  # component key -> weighted contribution
+    # split of the plan duration [s]: "driving" (between the actions), "service" (the service durations) and
+    # "waiting" (the rest of the time at the actions)
+    times: Dict[str, float] = field(default_factory=dict)
 
 
 class SolutionChecker:
@@ -77,7 +80,8 @@ class SolutionChecker:
     allow_late_arrival: accept an action arrival later than the schedule recomputed from the
     travel time matrix. Needed for solutions of online solvers, where a vehicle re-routed on
     its way to an action drives a longer route than the direct leg between two actions. An
-    arrival earlier than the recomputed schedule is never accepted.
+    arrival earlier than the recomputed schedule is never accepted. Solutions that record the waiting and the
+    changes of route as `wait` and `reroute` actions do not need it.
     """
 
     def __init__(self, max_error_count: int = 10, allow_late_arrival: bool = False):
@@ -146,6 +150,11 @@ class SolutionChecker:
         # per-vehicle driver rules, in seconds
         total_drive_seconds = 0.0
         continuous_drive_seconds = 0.0
+        # idle time (waiting and service) at the node of the current action, over consecutive actions at the node
+        stop_idle_seconds = 0.0
+        # total service duration of the plan, for the split of the plan duration
+        service_seconds = 0.0
+        has_service_action = any(action_data.action.is_service for action_data in plan.actions)
 
         # raw quantities of the measured components of the generalized weighted
         # cost model (see darpinstances.cost_model); the constants are added by
@@ -182,10 +191,16 @@ class SolutionChecker:
         for action_index, action_data in enumerate(plan.actions):
             action = action_data.action
 
+            # actions without a request (wait, reroute, depot) only move the vehicle and the time
+            is_service = action.is_service
             request = action.request
             is_drop_off = action.action_type == ActionType.DROP_OFF
             is_pickup = action.action_type == ActionType.PICKUP
-            passengers = request.passengers
+            passengers = request.passengers if is_service else None
+            action_label = (
+                "request {}".format(request.index) if is_service
+                else "{} action {}".format(action.action_type.name.lower(), action.id)
+            )
 
             # onboard check; exclusive-ride conflicts are evaluated against the
             # onboard set BEFORE this action is applied
@@ -205,7 +220,7 @@ class SolutionChecker:
                         ),
                     )
                 onboard_requests.add(request)
-            else:
+            elif is_drop_off:
                 if request in onboard_requests:
                     onboard_requests.remove(request)
                     served_requests.add(request)
@@ -262,7 +277,7 @@ class SolutionChecker:
                     fail(
                         Failure.ARRIVAL_TIME_MISMATCH,
                         f"[{plan_counter}. plan, {action_index + 1}. Action] Arrival time mismatch (expected {time}, "
-                        f"was {action_data.arrival_time}) when handling request {action_data.action.request.index}",
+                        f"was {action_data.arrival_time}) when handling {action_label}",
                     )
 
             # per-vehicle continuous drive limit: checked on arrival, before any
@@ -275,10 +290,57 @@ class SolutionChecker:
             ):
                 fail(
                     Failure.DRIVER_PAUSE,
-                    "[{}. plan] Continuous drive time {} s exceeds the vehicle limit {} s at request {}.".format(
-                        plan_counter, continuous_drive_seconds, vehicle.max_drive_time_without_pause, request.index
+                    "[{}. plan] Continuous drive time {} s exceeds the vehicle limit {} s at {}.".format(
+                        plan_counter, continuous_drive_seconds, vehicle.max_drive_time_without_pause, action_label
                     ),
                 )
+
+            # idle time at the node: consecutive actions at one node (e.g., a drop-off followed by a wait) form
+            # one stop for the driver pause
+            same_node_as_previous = previous_action is not None and previous_action.node == action.node
+            if not same_node_as_previous:
+                stop_idle_seconds = 0.0
+
+            if not is_service:
+                raw["travel_time"] += travel_time
+
+                # the vehicle stands at the node of a wait until the departure and passes the node of a reroute
+                if action_data.departure_time < time:
+                    fail(
+                        Failure.DEPARTURE_TIME,
+                        "[{}. plan, {}. action] Departure time {} of the {} is before its arrival time {}".format(
+                            plan_counter, action_index + 1, action_data.departure_time, action_label, time
+                        ),
+                    )
+                elif action.action_type == ActionType.REROUTE and action_data.departure_time != time:
+                    fail(
+                        Failure.DEPARTURE_TIME,
+                        "[{}. plan, {}. action] The {} departs at {}, later than it arrives ({}): a vehicle does "
+                        "not stop at a reroute, the waiting belongs to a wait action".format(
+                            plan_counter, action_index + 1, action_label, action_data.departure_time, time
+                        ),
+                    )
+                else:
+                    idle = action_data.departure_time - time
+                    stop_idle_seconds += idle.total_seconds()
+                    if not fleet_sizing and idle > timedelta(seconds=min_pause_length):
+                        driving_start = action_data.departure_time
+                    if (
+                        vehicle is not None and vehicle.min_pause is not None
+                        and stop_idle_seconds >= vehicle.min_pause
+                    ):
+                        continuous_drive_seconds = 0.0
+                    time = action_data.departure_time
+
+                if not fleet_sizing and operation_end is not None and time > operation_end:
+                    fail(
+                        Failure.OPERATION_WINDOW,
+                        "[{}. plan] Departure at {} is after the vehicle operation end {} at the {}.".format(
+                            plan_counter, time, operation_end, action_label
+                        ),
+                    )
+                previous_action = action
+                continue
 
             # max time check. Note that max_pickup_delay is already included in the action max
             # time, it is added to both max pickup time and max drop off time on instance load.
@@ -470,6 +532,7 @@ class SolutionChecker:
 
             # service time
             time += timedelta(seconds=int(action_data.action.service_time))
+            service_seconds += int(action_data.action.service_time)
 
             # departure time check.
             # We can departure after the current time, but not before
@@ -485,8 +548,8 @@ class SolutionChecker:
             # and any extra slack before the reported departure) resets the
             # continuous drive counter when it reaches the vehicle's minimum pause
             if vehicle is not None and vehicle.min_pause is not None:
-                idle_seconds = (action_data.departure_time - arrival_time).total_seconds()
-                if idle_seconds >= vehicle.min_pause:
+                stop_idle_seconds += (action_data.departure_time - arrival_time).total_seconds()
+                if stop_idle_seconds >= vehicle.min_pause:
                     continuous_drive_seconds = 0.0
 
             time = action_data.departure_time
@@ -597,7 +660,7 @@ class SolutionChecker:
 
         # minimum plan revenue: the revenue of the requests the plan serves
         if (
-            plan.actions
+            has_service_action
             and config.min_plan_revenue
             and len(served_requests) * config.request_revenue < config.min_plan_revenue
         ):
@@ -615,10 +678,17 @@ class SolutionChecker:
         # cost exactly (total travel time + weighted drop-off delay + capital cost
         # per non-empty plan)
         raw["plan_duration"] = (time - plan.departure_time).total_seconds() if plan.actions else 0.0
-        non_empty_plan = bool(plan.actions)
+        # a plan is non-empty when it serves a request; the actions without a request do not count
+        non_empty_plan = has_service_action
         weighted = cost_weights.contributions(raw, non_empty_plan)
         cost = sum(weighted.values())
-        plan_cost = PlanCost(cost, raw, weighted)
+        # the vehicle drives the legs, serves for the service durations and waits the rest of the plan duration
+        times = {
+            "driving": raw["travel_time"],
+            "service": service_seconds,
+            "waiting": raw["plan_duration"] - raw["travel_time"] - service_seconds,
+        }
+        plan_cost = PlanCost(cost, raw, weighted, times)
 
         # cost check
         if plan.cost is not None and abs(cost - plan.cost) > COST_TOLERANCE:
@@ -727,7 +797,11 @@ class SolutionChecker:
         # total cost check
         total_weighted = sum_contributions(plan_cost.weighted for plan_cost in plan_costs)
         total_raw = sum_contributions(plan_cost.raw for plan_cost in plan_costs)
-        self.last_cost = PlanCost(total_cost, total_raw, total_weighted)
+        total_times = {
+            key: sum(plan_cost.times.get(key, 0.0) for plan_cost in plan_costs)
+            for key in ("driving", "service", "waiting")
+        }
+        self.last_cost = PlanCost(total_cost, total_raw, total_weighted, total_times)
         if solution.cost is not None:
             if abs(total_cost - solution.cost) > COST_TOLERANCE:
                 logging.warning(
@@ -902,7 +976,8 @@ def build_verdict(
     """
     Machine-readable check result, printed as one JSON line by the CLI. When
     the cost was computed, `cost` holds the reported total, the computed total
-    and the computed per-component breakdown (weighted contributions).
+    and the computed per-component breakdown (weighted contributions), and
+    `times` the split of the plan durations into driving, service and waiting [s].
     """
     verdict = {
         "ok": bool(ok) and not aborted,
@@ -917,6 +992,7 @@ def build_verdict(
             "computed": computed_cost.total,
             "components": dict(computed_cost.weighted),
         }
+        verdict["times"] = dict(computed_cost.times)
     return verdict
 
 

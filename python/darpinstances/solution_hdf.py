@@ -22,12 +22,19 @@ from darpinstances.inout import load_json
 
 HDF_EXTENSIONS = {".h5", ".hdf5", ".hdf"}
 
-FORMAT_VERSION = 1
+#: version written by this package. Version 2 added the action types ``wait`` and ``reroute`` and the attributes
+#: ``total_waiting_time`` and ``total_service_time``; a file of version 1 is read the same way.
+FORMAT_VERSION = 2
+
+READABLE_FORMAT_VERSIONS = (1, 2)
 
 #: value of the ``vehicle_index`` column of a plan assigned to the virtual vehicle
 VIRTUAL_VEHICLE_INDEX = -1
 
-ACTION_TYPES = {"pickup": 0, "drop_off": 1, "depot": 2}
+ACTION_TYPES = {"pickup": 0, "drop_off": 1, "depot": 2, "wait": 3, "reroute": 4}
+
+#: actions that have only an id, a type and a position; the other columns of their rows are zero
+_MOVEMENT_ACTION_TYPES = {"wait", "reroute"}
 _ACTION_TYPE_NAMES = {value: name for name, value in ACTION_TYPES.items()}
 
 _COST_COMPONENT_PREFIX = "cost_component_"
@@ -78,6 +85,9 @@ _SOLUTION_UINT_ATTRIBUTES = [
     "cost_minutes", "total_passenger_delay", "total_passenger_ride_time", "total_driving_time", "plan_count"
 ]
 
+#: attributes added in the format version 2, kept optional so that older solutions can still be converted
+_OPTIONAL_SOLUTION_UINT_ATTRIBUTES = ["total_waiting_time", "total_service_time"]
+
 
 def is_hdf_path(path: Union[str, Path]) -> bool:
     """Whether the file is an HDF file according to its extension (``.h5``, ``.hdf5``, ``.hdf``)."""
@@ -109,10 +119,11 @@ def _open(filepath: Union[str, Path]) -> h5py.File:
     logging.info("Loading HDF file from: %s", os.path.realpath(filepath))
     file = h5py.File(filepath, "r")
     version = int(file.attrs["format_version"])
-    if version != FORMAT_VERSION:
+    if version not in READABLE_FORMAT_VERSIONS:
         file.close()
         raise ValueError(
-            f"HDF file {filepath} has the format version {version}, this package reads the version {FORMAT_VERSION}"
+            f"HDF file {filepath} has the format version {version}, this package reads the versions "
+            f"{', '.join(map(str, READABLE_FORMAT_VERSIONS))}"
         )
     return file
 
@@ -131,6 +142,8 @@ def _action(action_id, request_index, action_type, position, min_time, max_time,
         action["request_index"] = request_index
     action["type"] = action_type
     action["position"] = _position(position)
+    if action_type in _MOVEMENT_ACTION_TYPES:
+        return action
     action["min_time"] = min_time
     action["max_time"] = max_time
     action["service_duration"] = service_duration
@@ -229,6 +242,9 @@ def load_solution_hdf(filepath: Union[str, Path]) -> Dict:
             solution["virtual_vehicle"] = virtual_vehicle
         for name in _SOLUTION_UINT_ATTRIBUTES[1:]:
             solution[name] = int(attributes[name])
+        for name in _OPTIONAL_SOLUTION_UINT_ATTRIBUTES:
+            if name in attributes:
+                solution[name] = int(attributes[name])
         solution["plans"] = plans
 
         solution["dropped_requests"] = [
@@ -327,9 +343,10 @@ def _action_row(arrival_time, departure_time, action: Dict) -> tuple:
         action.get("request_index", -1),
         ACTION_TYPES[action["type"]],
         _node_index(action["position"]),
-        action["min_time"],
-        action["max_time"],
-        action["service_duration"],
+        # an action without a request has no time window and no service
+        action.get("min_time", 0),
+        action.get("max_time", 0),
+        action.get("service_duration", 0),
     )
 
 
@@ -409,6 +426,9 @@ def save_solution_hdf(solution: Dict, filepath: Union[str, Path]):
             file.attrs["problem"] = solution["problem"]
         for name in _SOLUTION_UINT_ATTRIBUTES:
             file.attrs[name] = np.uint64(solution[name])
+        for name in _OPTIONAL_SOLUTION_UINT_ATTRIBUTES:
+            if name in solution:
+                file.attrs[name] = np.uint64(solution[name])
 
         _write_plan_set(file, solution["plans"], solution.get("vehicles"), solution.get("virtual_vehicle"))
 

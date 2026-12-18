@@ -128,7 +128,18 @@ def single_request_solution(departure_time: int = 900) -> dict:
             }
         ],
         "dropped_requests": [
-            {"index": 1, "pickup": {"id": 2}, "drop_off": {"id": 3}, "min_travel_time": 60}
+            {
+                "index": 1,
+                "pickup": {
+                    "id": 2, "request_index": 1, "type": "pickup",
+                    "position": {"index": 3}, "min_time": 1100, "max_time": 1220, "service_duration": 0,
+                },
+                "drop_off": {
+                    "id": 3, "request_index": 1, "type": "drop_off",
+                    "position": {"index": 1}, "min_time": 1160, "max_time": 1460, "service_duration": 0,
+                },
+                "min_travel_time": 60,
+            }
         ],
     }
 
@@ -228,6 +239,99 @@ def test_late_arrival_still_bounded_by_max_time(tmp_path):
     assert not ok
     assert failures[Failure.ARRIVAL_TIME_MISMATCH] == 0
     assert failures[Failure.MAX_TIME] == 1
+
+
+def detour_solution(action_type: str, stop_seconds: int = 0) -> dict:
+    """R0 served alone by a vehicle that goes to the pickup over node 3 (0 -> 3: 150, 3 -> 1: 60), where it
+    has an action without a request: it passes the node (reroute) or stands there for stop_seconds (wait).
+    The detour is driven, so the cost is the travel time of the three legs: 150 + 60 + 200 = 410."""
+    arrival_at_3 = 800 + 150
+    pickup_arrival = arrival_at_3 + stop_seconds + 60
+    solution = single_request_solution(departure_time=800)
+    plan = solution["plans"][0]
+    plan["actions"].insert(0, {
+        "arrival_time": arrival_at_3,
+        "departure_time": arrival_at_3 + stop_seconds,
+        "action": {"id": 4, "type": action_type, "position": {"index": 3}},
+    })
+    for action_data, time in zip(plan["actions"][1:], (pickup_arrival, pickup_arrival + 200)):
+        action_data["arrival_time"] = time
+        action_data["departure_time"] = time
+    plan["arrival_time"] = pickup_arrival + 200
+    plan["cost"] = 410
+    solution["cost"] = 410
+    return solution
+
+
+def test_reroute_action_accepted(tmp_path):
+    # no allow_late_arrival: the detour is a leg to the reroute node and a leg from it
+    ok, failures = check(detour_solution("reroute"), tmp_path)
+    assert ok
+    assert all(count == 0 for count in failures.values())
+
+
+def test_wait_action_accepted(tmp_path):
+    ok, failures = check(detour_solution("wait", stop_seconds=30), tmp_path)
+    assert ok
+    assert all(count == 0 for count in failures.values())
+
+
+def test_reroute_action_must_not_stop(tmp_path):
+    ok, failures = check(detour_solution("reroute", stop_seconds=30), tmp_path)
+    assert not ok
+    assert failures[Failure.DEPARTURE_TIME] == 1
+
+
+def test_wait_action_departure_before_arrival_fails(tmp_path):
+    solution = detour_solution("wait")
+    solution["plans"][0]["actions"][0]["departure_time"] -= 10
+    ok, failures = check(solution, tmp_path)
+    assert not ok
+    assert failures[Failure.DEPARTURE_TIME] == 1
+
+
+def test_gap_after_wait_action_still_fails(tmp_path):
+    # the wait ends 20 s before the vehicle has to leave: the rest of the gap is not explained
+    solution = detour_solution("wait", stop_seconds=30)
+    solution["plans"][0]["actions"][0]["departure_time"] -= 20
+    ok, failures = check(solution, tmp_path)
+    assert not ok
+    assert failures[Failure.ARRIVAL_TIME_MISMATCH] == 1
+
+
+def test_depot_action_accepted(tmp_path):
+    # a depot action at the start of the vehicle is a zero leg
+    solution = single_request_solution()
+    solution["plans"][0]["actions"].insert(0, {
+        "arrival_time": 900, "departure_time": 900,
+        "action": {"id": 4, "type": "depot", "position": {"index": 0}},
+    })
+    ok, _ = check(solution, tmp_path)
+    assert ok
+
+
+def test_unknown_action_type_is_rejected(tmp_path):
+    solution = detour_solution("reroute")
+    solution["plans"][0]["actions"][0]["action"]["type"] = "teleport"
+    with pytest.raises(ValueError, match="Unknown action type"):
+        check(solution, tmp_path)
+
+
+def test_checker_splits_the_plan_duration(tmp_path):
+    instance, time_loader = load_fixture()
+    solution_path = write_solution(tmp_path, detour_solution("wait", stop_seconds=30))
+    solution = darpinstances.solution.load_solution(solution_path, instance, time_loader)
+    checker = SolutionChecker()
+    ok, _ = checker.check_solution(instance, solution)
+    assert ok
+    assert checker.last_cost.times == {"driving": 410, "service": 0, "waiting": 30}
+
+    # the waiting for the time window inside a pickup counts as waiting too (R1 waits 1060 -> 1100)
+    solution_path = write_solution(tmp_path, two_request_solution())
+    solution = darpinstances.solution.load_solution(solution_path, instance, time_loader)
+    ok, _ = checker.check_solution(instance, solution)
+    assert ok
+    assert checker.last_cost.times == {"driving": 420, "service": 0, "waiting": 40}
 
 
 def test_early_arrival_rejected_with_flag(tmp_path):
@@ -461,5 +565,13 @@ def test_fixture_solution_matches_solution_schema():
     validator.validate(solution)
 
     solution["cost_components"] = {"foo": 1}
+    with pytest.raises(jsonschema.ValidationError):
+        validator.validate(solution)
+
+    # actions without a request, and the output of a solver that found no solution
+    validator.validate(detour_solution("wait", stop_seconds=30))
+    validator.validate(detour_solution("reroute"))
+    solution = detour_solution("wait")
+    solution["plans"][0]["actions"][0]["action"]["request_index"] = 0
     with pytest.raises(jsonschema.ValidationError):
         validator.validate(solution)

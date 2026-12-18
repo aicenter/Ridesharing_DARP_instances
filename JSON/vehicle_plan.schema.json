@@ -35,6 +35,7 @@
                 }
             },
             "if": {
+                "required": ["type"],
                 "properties": {
                     "type": { "const": "virtual" }
                 }
@@ -82,10 +83,11 @@
         },
         "actions": {
             "type": "array",
-            "title": "Ordered list of stops (pickups and drop-offs)",
+            "title": "Ordered list of the actions of the vehicle: pickups, drop-offs, waits and reroutes",
+            "description": "The actions describe the whole movement of the vehicle, so that it can be reconstructed from the plan. The vehicle drives only between the departure from an action and the arrival at the next one, along the shortest path, so the arrival time at an action equals the departure time from the previous action (for the first action, the departure time of the plan from the start of the vehicle) plus the travel time between the two nodes. All other time is spent at the node of an action, between its arrival and its departure: the service, the waiting for the time window, and any other waiting. Whenever the vehicle waits longer than a service action at its node accounts for (after the end of the service, or at a node without a service action), the waiting is recorded as a wait action at that node. Whenever the vehicle leaves the shortest path to its next action (a change of plan on the way), the node where it leaves the path is recorded as a reroute action.",
             "items": {
                 "type": "object",
-                "title": "One timetable row at a stop",
+                "title": "One action with its times in the plan",
                 "required": [
                     "arrival_time",
                     "departure_time",
@@ -94,57 +96,29 @@
                 "properties": {
                     "arrival_time": {
                         "type": "integer",
-                        "title": "Arrival time at this stop (seconds from horizon origin)"
+                        "title": "Arrival time at the node of the action (seconds from the start of the day)"
                     },
                     "departure_time": {
                         "type": "integer",
-                        "title": "Departure time from this stop (seconds from horizon origin)"
+                        "title": "Departure time from the node of the action, not earlier than the arrival time (seconds from the start of the day)",
+                        "description": "For a service action, the end of the service. For a wait, the time the vehicle leaves the node. For a reroute, it equals the arrival time: the vehicle does not stop."
                     },
                     "action": {
-                        "type": "object",
-                        "title": "Request operation performed at this stop",
-                        "required": [
-                            "request_index",
-                            "type"
-                        ],
-                        "properties": {
-                            "id": {
-                                "type": "integer",
-                                "title": "Unique stop or operation id"
-                            },
-                            "request_index": {
-                                "type": "integer",
-                                "title": "Index of the passenger request"
-                            },
-                            "type": {
-                                "type": "string",
-                                "title": "Operation kind: pickup or drop_off"
-                            },
-                            "position": {
-                                "type": "object",
-                                "title": "Stop coordinates as a graph node",
-                                "required": [
-                                    "index"
-                                ],
-                                "properties": {
-                                    "index": {
-                                        "type": "integer",
-                                        "title": "Road graph node index for this stop"
-                                    }
-                                }
-                            },
-                            "min_time": {
-                                "type": "integer",
-                                "title": "Earliest time window bound for serving this stop (seconds)"
-                            },
-                            "max_time": {
-                                "type": "integer",
-                                "title": "Latest time window bound for serving this stop (seconds)"
-                            },
-                            "service_duration": {
-                                "type": "integer",
-                                "title": "Time spent loading or unloading at the stop (seconds)"
+                        "title": "The action: a service action (pickup, drop-off) or an action without a request (wait, reroute, depot)",
+                        "$ref": "action.schema.json",
+                        "if": {
+                            "required": ["type"],
+                            "properties": {
+                                "type": { "enum": ["wait", "reroute", "depot"] }
                             }
+                        },
+                        "then": {
+                            "properties": {
+                                "request_index": false
+                            }
+                        },
+                        "else": {
+                            "$ref": "service_action.schema.json"
                         }
                     }
                 }
